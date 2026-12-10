@@ -169,6 +169,63 @@ describe InventoryEventsConsumer do
     end
   end
 
+  describe 'subscription-only IoP hosts' do
+    let(:host_id) { SecureRandom.uuid }
+    let(:org_id) { SecureRandom.uuid }
+    let(:identity) do
+      {
+        'identity' => {
+          'type' => 'System', 'auth_type' => 'cert-auth', 'org_id' => org_id,
+          'system' => { 'cert_type' => 'satellite', 'cn' => host_id }
+        },
+        'entitlements' => { 'insights' => { 'is_entitled' => true } }
+      }
+    end
+    let(:event) do
+      {
+        'type' => 'created',
+        'host' => {
+          'id' => host_id, 'org_id' => org_id, 'subscription_manager_id' => host_id,
+          'system_profile' => {
+            'owner_id' => host_id, 'operating_system' => { 'name' => 'Fedora', 'major' => 45, 'minor' => 0 }
+          }
+        },
+        'platform_metadata' => { 'org_id' => org_id, 'b64_identity' => Base64.strict_encode64(identity.to_json) }
+      }
+    end
+
+    before { allow(consumer).to receive(:messages) { [kafka_message(event)] } }
+
+    it 'accepts the verified identity only with both IoP and the explicit gate enabled' do
+      allow(Settings).to receive_messages(iop_mode: true, iop_allow_subscription_hosts: true)
+      projected_event = event.deep_dup
+      projected_event['host']['system_profile']['operating_system'].delete('name')
+      expect(InventoryEventsBatchJob).to receive(:perform_later).with(
+        [{ 'type' => 'created', 'payload' => projected_event, 'metadata' => metadata }]
+      ).and_return(true)
+      consumer.consume
+    end
+
+    it 'keeps hosted admission unchanged' do
+      allow(Settings).to receive_messages(iop_mode: false, iop_allow_subscription_hosts: true)
+      expect(InventoryEventsBatchJob).not_to receive(:perform_later)
+      consumer.consume
+    end
+
+    it 'rejects malformed or mismatched identities even when enabled' do
+      allow(Settings).to receive_messages(iop_mode: true, iop_allow_subscription_hosts: true)
+      event['host']['system_profile']['owner_id'] = SecureRandom.uuid
+      expect(InventoryEventsBatchJob).not_to receive(:perform_later)
+      consumer.consume
+    end
+
+    it 'is disabled by default in IoP' do
+      allow(Settings).to receive_messages(iop_mode: true, iop_allow_subscription_hosts: false)
+      expect(InventoryEventsBatchJob).not_to receive(:perform_later)
+      consumer.consume
+    end
+  end
+
   it 'parses each delivered Kafka payload exactly once' do
     first_event = { 'type' => 'created', 'host' => { 'id' => SecureRandom.uuid, 'insights_id' => SecureRandom.uuid } }
     second_event = { 'type' => 'updated', 'host' => { 'id' => SecureRandom.uuid } }

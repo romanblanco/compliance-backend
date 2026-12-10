@@ -132,7 +132,16 @@ class InventoryEventsConsumer < ApplicationConsumer
 
   def importable_host?(event)
     insights_id = event.dig('host', 'insights_id')
-    insights_id.present? && insights_id != NON_INSIGHTS_ID && !excluded_host_type?(event)
+    return false if excluded_host_type?(event)
+    return true if insights_id.present? && insights_id != NON_INSIGHTS_ID
+
+    iop_subscription_host?(event)
+  end
+
+  def iop_subscription_host?(event)
+    boolean = ActiveModel::Type::Boolean.new
+    boolean.cast(Settings.iop_mode) && boolean.cast(Settings.iop_allow_subscription_hosts) &&
+      IopInventoryIdentity.consistent?(event)
   end
 
   def excluded_host_type?(event)

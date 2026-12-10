@@ -21,7 +21,13 @@ module Xccdf
 
       # rubocop:disable Metrics/MethodLength
       def save_all_security_guide_info
-        return if security_guide_contents_equal_to_op?
+        if security_guide_contents_equal_to_op?
+          if security_guide.os_name == 'Fedora'
+            @profiles = security_guide.profiles.to_a
+            save_profile_os_minor_versions
+          end
+          return
+        end
 
         save_security_guide
         save_value_definitions

@@ -49,6 +49,13 @@ module Api
               examples: [7],
               readOnly: true,
               description: 'Major version of the Operating System that the Security Guide covers'
+            },
+            os_name: {
+              type: :string,
+              nullable: true,
+              examples: ['Fedora'],
+              readOnly: true,
+              description: 'Operating system identified by the Security Guide benchmark'
             }
           }
         }.freeze

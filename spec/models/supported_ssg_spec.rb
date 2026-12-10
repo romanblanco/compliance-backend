@@ -39,6 +39,15 @@ RSpec.describe SupportedSsg do
 
       expect(ssg.version_with_revision).to eq(Gem::Version.new('0.1.73-2'))
     end
+
+    it 'parses a Fedora package release' do
+      ssg = described_class.new(
+        package: 'scap-security-guide-0.1.82-1.fc45', version: '0.1.82',
+        os_name: 'Fedora', os_major_version: '45', os_minor_version: '0'
+      )
+
+      expect(ssg.version_with_revision).to eq(Gem::Version.new('0.1.82-1'))
+    end
   end
 
   # Major 9 ships per-minor datastreams (hosted); major 8 ships only minor-0 (upstream/IoP).
@@ -125,6 +134,55 @@ RSpec.describe SupportedSsg do
 
     it 'returns the deduplicated versions shipped for the OS' do
       expect(described_class.ssg_versions_for_os(9, 4)).to contain_exactly('0.1.73', '0.1.81')
+    end
+  end
+
+  describe 'distribution-aware support' do
+    let(:supported) do
+      [
+        described_class.new(os_name: 'RHEL', os_major_version: '9', os_minor_version: '4', version: '0.1.81'),
+        described_class.new(os_name: 'Fedora', os_major_version: '9', os_minor_version: '0', version: '0.1.82')
+      ]
+    end
+
+    it 'keeps Fedora content out of the default RHEL lookup for the same major' do
+      expect(described_class.for_os(9, 4).map(&:version)).to eq(['0.1.81'])
+      expect(described_class.for_os(9, 0, os_name: 'Fedora').map(&:version)).to eq(['0.1.82'])
+      expect(described_class.for_os(9, 4, os_name: 'Fedora')).to be_empty
+      expect(described_class.minor_agnostic?(9)).to be(false)
+      expect(described_class.minor_agnostic?(9, os_name: 'Fedora')).to be(false)
+      expect(described_class.supported?(
+               ssg_version: '0.1.82', os_major_version: 9, os_minor_version: 0
+             )).to be(false)
+    end
+
+    it 'uses Fedora benchmark identity without an invented release suffix' do
+      expect(supported.last.ref_id).to eq('xccdf_org.ssgproject.content_benchmark_FEDORA')
+      expect(supported.first.ref_id).to eq('xccdf_org.ssgproject.content_benchmark_RHEL-9')
+      expect(supported.last.product).to eq('fedora')
+      expect(supported.first.product).to eq('rhel9')
+    end
+
+    it 'does not treat unknown distributions as RHEL' do
+      ssg = described_class.new(os_name: Faker::Lorem.word, os_major_version: '9')
+      expect { ssg.ref_id }.to raise_error(ArgumentError)
+    end
+  end
+
+  describe '.all' do
+    before do
+      allow(described_class).to receive(:all).and_call_original
+      allow(described_class).to receive(:raw_supported).and_return(
+        'supported' => {
+          'RHEL-9.4' => [{ 'package' => 'scap-security-guide-0.1.81', 'version' => '0.1.81' }],
+          'FEDORA-45.0' => [{ 'package' => 'scap-security-guide-0.1.82', 'version' => '0.1.82' }]
+        }
+      )
+    end
+
+    it 'reads each platform without inferring the distribution from its version' do
+      expect(described_class.all.map { |ssg| [ssg.os_name, ssg.os_major_version, ssg.os_minor_version] })
+        .to contain_exactly(%w[RHEL 9 4], %w[Fedora 45 0])
     end
   end
 

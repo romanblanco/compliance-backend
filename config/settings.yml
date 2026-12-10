@@ -13,6 +13,8 @@ disable_rbac: false
 # Host Inventory directly instead of the locally propagated systems.tags
 # column. Overridden via the IOP_MODE env var in non-Clowder environments.
 iop_mode: false
+# Enable only after the IoP gateway, ingress and Kafka identity boundary is verified.
+iop_allow_subscription_hosts: false
 async: true
 supported_ssg_ds_config: 'ssg-datastreams.yaml'
 supported_ssg_ansible_tasks_config: 'ssg-ansible-tasks.yaml'

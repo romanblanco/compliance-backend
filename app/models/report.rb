@@ -131,6 +131,10 @@ class Report < ApplicationRecord
     attributes['security_guide__os_major_version'] || try(:security_guide)&.os_major_version
   end
 
+  def os_name
+    SecurityGuide.os_name_for_ref_id(attributes['security_guide__ref_id'] || try(:security_guide)&.ref_id)
+  end
+
   def ref_id
     attributes['profile__ref_id'] || try(:profile)&.ref_id
   end

@@ -5,6 +5,22 @@ require 'rails_helper'
 describe Policy do
   let(:account) { FactoryBot.create(:account) }
 
+  describe '#os_name' do
+    it 'reads the benchmark from the association or the autojoined field' do
+      guide = FactoryBot.create(:security_guide, ref_id: 'xccdf_org.ssgproject.content_benchmark_FEDORA',
+                                                 os_major_version: 45)
+      policy = FactoryBot.create(:policy, account: account, profile: FactoryBot.create(:profile, security_guide: guide))
+      expect(policy.os_name).to eq('Fedora')
+
+      joined = described_class.where.associated(:security_guide).select(
+        described_class.arel_table[Arel.star],
+        SecurityGuide.arel_table.alias('security_guide')[:ref_id].as('security_guide__ref_id')
+      ).find(policy.id)
+      allow(joined).to receive(:security_guide).and_return(nil)
+      expect(joined.os_name).to eq('Fedora')
+    end
+  end
+
   describe '#os_major_version' do
     let(:policy) { FactoryBot.create(:policy, os_major_version: os_major_version, account: account) }
 
@@ -96,6 +112,21 @@ describe Policy do
       it 'supports any minor via the wildcard datastream' do
         expect(subject.supports_minor?(7)).to be(true)
       end
+    end
+  end
+
+  describe '#os_minor_versions' do
+    it 'does not use a supported profile from a different benchmark' do
+      fedora = FactoryBot.create(:security_guide, ref_id: 'xccdf_org.ssgproject.content_benchmark_FEDORA',
+                                                  os_major_version: 9, version: '0.1.0')
+      profile = FactoryBot.create(:profile, security_guide: fedora, supports_minors: [0])
+      FactoryBot.create(
+        :profile, ref_id: profile.ref_id, supports_minors: [0],
+                  security_guide: FactoryBot.create(:security_guide, os_major_version: 9, version: '999.0.0')
+      )
+      policy = FactoryBot.create(:policy, account: account, profile: profile)
+
+      expect { policy.os_minor_versions }.to raise_error(ActiveRecord::RecordNotFound)
     end
   end
 

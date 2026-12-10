@@ -40,10 +40,12 @@ class XccdfTailoringFile < TailoringFile
   end
 
   def benchmark_builder(xml)
+    guide = @tailoring.security_guide
+    product = SupportedSsg.product_for(os_name: guide.os_name, os_major_version: guide.os_major_version)
     xml[XCCDF].benchmark(
-      id: @tailoring.security_guide.ref_id,
-      version: @tailoring.security_guide.version,
-      href: "ssg-rhel#{@tailoring.security_guide.os_major_version}-ds.xml"
+      id: guide.ref_id,
+      version: guide.version,
+      href: "ssg-#{product}-ds.xml"
     )
   end
 

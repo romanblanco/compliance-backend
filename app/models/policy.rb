@@ -77,6 +77,10 @@ class Policy < ApplicationRecord
     attributes['security_guide__os_major_version'] || try(:security_guide)&.os_major_version
   end
 
+  def os_name
+    SecurityGuide.os_name_for_ref_id(attributes['security_guide__ref_id'] || try(:security_guide)&.ref_id)
+  end
+
   def profile_title
     attributes['profile__title'] || try(:profile)&.title
   end
@@ -92,11 +96,14 @@ class Policy < ApplicationRecord
   alias aggregate_total_system_count total_system_count
 
   def os_minor_versions
-    SupportedProfile.find_by!(ref_id: ref_id, os_major_version: os_major_version).os_minor_versions
+    guide_ref = attributes['security_guide__ref_id'] || try(:security_guide)&.ref_id
+    guides = SecurityGuide.where(ref_id: guide_ref).select(:id)
+    SupportedProfile.find_by!(ref_id: ref_id, os_major_version: os_major_version,
+                              security_guide_id: guides).os_minor_versions
   end
 
   def supports_minor?(os_minor_version)
-    SupportedSsg.minor_agnostic?(os_major_version) || os_minor_versions.include?(os_minor_version)
+    SupportedSsg.minor_agnostic?(os_major_version, os_name: os_name) || os_minor_versions.include?(os_minor_version)
   end
 
   private

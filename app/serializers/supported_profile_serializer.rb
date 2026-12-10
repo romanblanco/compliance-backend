@@ -4,4 +4,5 @@
 class SupportedProfileSerializer < ApplicationSerializer
   attributes :title, :description, :ref_id, :security_guide_id, :security_guide_version,
              :os_major_version, :os_minor_versions
+  derived_attribute :security_guide_ref_id, security_guide: [:ref_id]
 end

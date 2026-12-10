@@ -134,7 +134,7 @@ class SystemImportJob < ApplicationJob
     @request_id = @message.dig('platform_metadata', 'request_id')
     return unless sources_exist?
 
-    policy_system = PolicySystem.new(policy_id: @policy_id, system_id: @system_id, request_id: @request_id)
+    policy_system = new_policy_system
     if policy_system.save
       Rails.logger.audit_success(
         "[#{@org_id}] Imported PolicySystem for System #{@system_id} from #{@msg_type} message"
@@ -144,6 +144,13 @@ class SystemImportJob < ApplicationJob
     end
   end
   # rubocop:enable Metrics/MethodLength
+
+  def new_policy_system
+    PolicySystem.new(
+      policy_id: @policy_id, system_id: @system_id, request_id: @request_id,
+      inventory_identity: @message.dig('platform_metadata', 'b64_identity')
+    )
+  end
 
   def sources_exist?
     valid_resource_exists?(System, @system_id, 'System', raise_on_missing: true) &&

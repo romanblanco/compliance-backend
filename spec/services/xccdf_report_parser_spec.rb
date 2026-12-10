@@ -71,6 +71,25 @@ RSpec.describe XccdfReportParser do
     end
   end
 
+  describe '#check_policy_benchmark' do
+    let(:policy) { create(:policy, account: user.account, os_major_version: os_major_version) }
+
+    before { allow(parser).to receive(:policy).and_return(policy) }
+
+    it 'rejects a different distribution benchmark for the same major version' do
+      fedora = build(:security_guide, ref_id: 'xccdf_org.ssgproject.content_benchmark_FEDORA',
+                                      os_major_version: os_major_version)
+      allow(parser).to receive(:security_guide).and_return(fedora)
+
+      expect { parser.check_policy_benchmark }.to raise_error(described_class::OSVersionMismatch)
+    end
+
+    it 'accepts the same benchmark independently of the SSG version' do
+      allow(parser).to receive(:security_guide).and_return(policy.security_guide)
+      expect { parser.check_policy_benchmark }.not_to raise_error
+    end
+  end
+
   describe '#check_for_missing_security_guide' do
     context 'when no matching security guide exists in the database' do
       it 'raises UnknownBenchmarkError' do
@@ -131,6 +150,7 @@ RSpec.describe XccdfReportParser do
       before do
         allow(parser).to receive(:check_os_version)
         allow(parser).to receive(:check_for_external_reports)
+        allow(parser).to receive(:check_policy_benchmark)
         allow(parser).to receive(:check_for_missing_benchmark_info)
       end
 
@@ -139,6 +159,7 @@ RSpec.describe XccdfReportParser do
 
         expect(parser).to have_received(:check_os_version)
         expect(parser).to have_received(:check_for_external_reports)
+        expect(parser).to have_received(:check_policy_benchmark)
         expect(parser).to have_received(:check_for_missing_benchmark_info)
       end
     end

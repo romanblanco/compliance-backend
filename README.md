@@ -47,6 +47,19 @@ Before running the project, these services must be running and acessible:
 * [Insights RBAC](https://github.com/RedHatInsights/insights-rbac) (Role-based access control)
 
 
+### Experimental Fedora support
+
+The IoP prototype has been tested with Fedora 45, SSG 0.1.82 and the
+`standard` profile. It is not production-ready. The same Fedora benchmark
+and SSG version cannot currently be imported for multiple Fedora releases;
+the second import fails rather than replacing the existing guide.
+
+Subscription-only host admission is disabled by default. Enable it only after
+verifying that the gateway, ingress, Inventory and Kafka enforce authenticated,
+authorized identities and producers. The identity fields alone do not establish
+trust.
+
+
 ## Getting started
 
 Let's examine how to run the project:

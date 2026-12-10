@@ -281,6 +281,16 @@ RSpec.describe SystemImportJob do
       expect { job.send(:import_policy_system) }.to change(PolicySystem, :count).by(1)
     end
 
+    it 'passes the original Inventory event identity to the association' do
+      identity = Base64.strict_encode64(Faker::Lorem.word)
+      message['platform_metadata'] = { 'b64_identity' => identity }
+      expect(PolicySystem).to receive(:new).with(
+        hash_including(policy_id: policy_id, system_id: system_id, inventory_identity: identity)
+      ).and_call_original
+
+      job.send(:import_policy_system)
+    end
+
     it 'raises when the system does not exist' do
       message['host']['id'] = Faker::Internet.uuid
       expect(Rails.logger).to receive(:audit_fail).with(

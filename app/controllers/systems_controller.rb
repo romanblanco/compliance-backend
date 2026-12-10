@@ -84,9 +84,9 @@ class SystemsController < ApplicationController
   end
 
   def assignable_systems
-    return candidate_systems if SupportedSsg.minor_agnostic?(policy.os_major_version)
-
-    candidate_systems.os_minor_versions(policy.os_minor_versions)
+    IopPlatformCompatibility.scope_assignable(
+      candidate_systems, policy: policy, b64_identity: user.account.identity_header&.raw
+    )
   end
 
   def candidate_systems
@@ -97,7 +97,12 @@ class SystemsController < ApplicationController
 
   def old_policy_systems
     @old_policy_systems ||= begin
-      policy.policy_systems.joins(:system).merge_with_alias(pundit_scope(policy.systems))
+      scope = policy.policy_systems.joins(:system).merge_with_alias(pundit_scope(policy.systems))
+      if ActiveModel::Type::Boolean.new.cast(Settings.iop_mode)
+        # Keep requested assignments even if Inventory cannot confirm their OS.
+        scope = scope.where.not(system_id: permitted_params[:ids])
+      end
+      scope
     end
   end
 

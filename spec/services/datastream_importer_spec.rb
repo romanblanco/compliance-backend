@@ -56,6 +56,87 @@ RSpec.describe DatastreamImporter, type: :service do
     end
   end
 
+  describe 'supported content selection' do
+    let(:guide) do
+      FactoryBot.build(:security_guide, os_major_version: 9,
+                                        ref_id: 'xccdf_org.ssgproject.content_benchmark_FEDORA', version: '0.1.82')
+    end
+    let(:fedora_ssg) do
+      SupportedSsg.new(os_name: 'Fedora', os_major_version: '9', os_minor_version: '0',
+                       version: guide.version, package: 'scap-security-guide-0.1.82',
+                       profiles: { 'standard' => nil })
+    end
+    let(:rhel_ssg) do
+      SupportedSsg.new(os_name: 'RHEL', os_major_version: '9', os_minor_version: '4',
+                       version: guide.version, package: 'scap-security-guide-0.1.82-1.el9')
+    end
+
+    before do
+      allow_any_instance_of(DatastreamImporter).to receive(:op_datastream_file).and_return(op_datastream)
+      allow(importer).to receive(:security_guide).and_return(guide)
+      allow(SupportedSsg).to receive(:all).and_return([rhel_ssg, fedora_ssg])
+      allow(SupportedSsg).to receive(:by_ssg_version).with(true).and_return(guide.version => [rhel_ssg, fedora_ssg])
+    end
+
+    it 'selects only matching distribution minors and package' do
+      profile = FactoryBot.build(:profile, ref_id: 'xccdf_org.ssgproject.content_profile_standard')
+      expect(importer.send(:os_minor_versions, profile)).to eq(['0'])
+      expect(importer.package_name).to eq(fedora_ssg.package)
+    end
+
+    it 'does not advertise Fedora profiles missing from supported-content metadata' do
+      profile = FactoryBot.build(:profile, ref_id_suffix: Faker::Lorem.word)
+      expect(importer.send(:os_minor_versions, profile)).to be_empty
+    end
+  end
+
+  describe 'Fedora benchmark import' do
+    let(:supported_ssg) do
+      SupportedSsg.new(id: 'FEDORA-45.0:scap-security-guide-0.1.82', os_name: 'Fedora',
+                       os_major_version: '45', os_minor_version: '0',
+                       version: '0.1.82', package: 'scap-security-guide-0.1.82')
+    end
+    let(:datastream_filename) { Rails.root.join("#{supported_ssg.id}.xml") }
+    let(:op_security_guide) do
+      super().tap do |benchmark|
+        benchmark.id = 'xccdf_org.ssgproject.content_benchmark_FEDORA'
+        benchmark.version = supported_ssg.version
+        benchmark.title = Faker::Lorem.sentence
+        benchmark.description = Faker::Lorem.paragraph
+      end
+    end
+
+    before do
+      allow(SupportedSsg).to receive(:all).and_return([supported_ssg])
+      allow_any_instance_of(DatastreamImporter).to receive(:op_datastream_file)
+        .with(datastream_filename).and_return(op_datastream)
+    end
+
+    it 'uses the OS release from matching supported-content metadata' do
+      expect(importer.security_guide.os_major_version).to eq(45)
+      expect(importer.security_guide.os_name).to eq('Fedora')
+    end
+
+    it 'rejects content that does not match the supported benchmark' do
+      op_security_guide.id = 'xccdf_org.ssgproject.content_benchmark_RHEL-45'
+      expect { importer }.to raise_error(ArgumentError)
+    end
+
+    it 'rejects content with a different benchmark version' do
+      op_security_guide.version = '0.1.81'
+      expect { importer }.to raise_error(ArgumentError)
+    end
+
+    it 'rejects a download label absent from the supported catalog' do
+      allow(SupportedSsg).to receive(:all).with(true).and_return([])
+      expect { importer }.to raise_error(ArgumentError)
+    end
+
+    it 'uses the exact package selected by the downloader' do
+      expect(importer.package_name).to eq(supported_ssg.package)
+    end
+  end
+
   context 'with a real RHEL-8 datastream', :slow do
     let(:importer) { described_class.new(file_fixture('ssg-rhel8-ds.xml').to_s) }
 
@@ -64,7 +145,7 @@ RSpec.describe DatastreamImporter, type: :service do
         '8' => [OpenStruct.new(version: '0.1.81', package: 'scap-security-guide-0.1.81-1.el8_10')]
       )
       allow(SupportedSsg).to receive(:by_ssg_version).and_return(
-        '0.1.81' => [OpenStruct.new(os_major_version: '8', version: '0.1.81', os_minor_version: '10')]
+        '0.1.81' => [SupportedSsg.new(os_major_version: '8', version: '0.1.81', os_minor_version: '10')]
       )
     end
 

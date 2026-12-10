@@ -69,5 +69,26 @@ describe Profile do
         expect(subject.variant_for_minor(4)).to eq(result)
       end
     end
+
+    context 'with different distributions sharing a profile ID and major version' do
+      let(:fedora_guide) do
+        FactoryBot.create(:security_guide, ref_id: 'xccdf_org.ssgproject.content_benchmark_FEDORA',
+                                           os_major_version: 9, version: '0.1.0')
+      end
+      let(:subject) { FactoryBot.create(:profile, security_guide: fedora_guide, supports_minors: [0]) }
+
+      before do
+        allow(SupportedSsg).to receive(:resolve_minor).and_return(0)
+        FactoryBot.create(
+          :profile, ref_id: subject.ref_id, supports_minors: [0],
+                    security_guide: FactoryBot.create(:security_guide, os_major_version: 9, version: '999.0.0')
+        )
+      end
+
+      it 'selects only the Fedora profile' do
+        expect(subject.variant_for_minor(0)).to eq(subject)
+        expect(SupportedSsg).to have_received(:resolve_minor).with(9, 0, os_name: 'Fedora')
+      end
+    end
   end
 end

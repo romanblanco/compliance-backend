@@ -33,12 +33,17 @@ module Xccdf
       end
 
       def security_guide
-        @security_guide ||= ::SecurityGuide.from_parser(@op_security_guide)
+        @security_guide ||= ::SecurityGuide.from_parser(
+          @op_security_guide, os_major_version: @supported_ssg&.os_major_version
+        )
       end
 
       def package_name
+        return @supported_ssg.package if @supported_ssg
+
         @package_name ||= begin
-          SupportedSsg.by_os_major[security_guide.os_major_version.to_s].find do |item|
+          SupportedSsg.by_os_major(os_name: security_guide.os_name)
+                      .fetch(security_guide.os_major_version.to_s, []).find do |item|
             item.version == security_guide.version
           end&.package
         end

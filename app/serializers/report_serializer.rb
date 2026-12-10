@@ -5,6 +5,7 @@ class ReportSerializer < ApplicationSerializer
   attributes :title, :description, :business_objective, :compliance_threshold
 
   derived_attribute :os_major_version, security_guide: [:os_major_version]
+  derived_attribute :os_name, security_guide: [:ref_id]
   derived_attribute :profile_title, profile: [:title]
   derived_attribute :ref_id, profile: [:ref_id]
 

@@ -19,7 +19,7 @@ module Xccdf
 
     def tailored_profile
       unless tailoring
-        resolved = ::SupportedSsg.resolve_minor(@system.os_major_version, @system.os_minor_version)
+        resolved = resolved_os_minor
         raise ::XccdfReportParser::OSVersionMismatch,
               "No tailoring found for policy #{@policy&.id} and OS minor version " \
               "#{@system.os_minor_version} (resolved to #{resolved}). The system OS version " \
@@ -31,8 +31,12 @@ module Xccdf
 
     private
 
+    def resolved_os_minor
+      ::SupportedSsg.resolve_minor(@system.os_major_version, @system.os_minor_version, os_name: @policy&.os_name)
+    end
+
     def find_or_create_tailoring
-      os_minor = ::SupportedSsg.resolve_minor(@system.os_major_version, @system.os_minor_version)
+      os_minor = resolved_os_minor
 
       tailoring = ::Tailoring.find_or_create_by!(policy: @policy, os_minor_version: os_minor) do |t|
         profile = @policy.profile.variant_for_minor(os_minor)

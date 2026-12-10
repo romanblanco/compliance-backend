@@ -2,7 +2,7 @@
 
 # Model link between Policy and System
 class PolicySystem < ApplicationRecord
-  attr_accessor :request_id
+  attr_accessor :request_id, :inventory_identity
 
   belongs_to :policy, class_name: 'Policy'
   belongs_to :system, class_name: 'System'
@@ -13,7 +13,7 @@ class PolicySystem < ApplicationRecord
   validate :system_unique?, on: :create
 
   after_create do
-    minor = SupportedSsg.resolve_minor(system.os_major_version, system.os_minor_version)
+    minor = SupportedSsg.resolve_minor(system.os_major_version, system.os_minor_version, os_name: policy.os_name)
     Tailoring.find_or_create_by!(policy_id: policy_id, os_minor_version: minor) do |tailoring|
       tailoring.profile = policy.profile.variant_for_minor(minor)
       tailoring.value_overrides = tailoring.profile.value_overrides
@@ -27,7 +27,18 @@ class PolicySystem < ApplicationRecord
       errors.add(:system, 'Unsupported OS major version')
     elsif !policy.supports_minor?(system.os_minor_version)
       errors.add(:system, 'Unsupported OS minor version')
+    elsif iop_platform_mismatch?
+      errors.add(:system, 'Unsupported operating system')
     end
+  end
+
+  def iop_platform_mismatch?
+    ActiveModel::Type::Boolean.new.cast(Settings.iop_mode) && !iop_platform_compatible?
+  end
+
+  def iop_platform_compatible?
+    identity = inventory_identity || User.current&.account&.identity_header&.raw
+    IopPlatformCompatibility.matching_ids([system], policy: policy, b64_identity: identity).include?(system.id)
   end
 
   def system_unique?

@@ -25,11 +25,34 @@ module Insights
           get
         end
 
+        def operating_systems(host_ids)
+          valid_ids = host_ids.select { |id| id.is_a?(String) && UUID.validate(id) }.uniq
+          valid_ids.each_slice(PER_PAGE).with_object({}) do |ids, result|
+            result.merge!(operating_systems_for_page(ids))
+          end
+        end
+
         def host_ids_by_tags(tags)
           each_host_page(tags).flat_map { |page| page.map { |h| h['id'] } }
         end
 
         private
+
+        def operating_systems_for_page(ids)
+          path = "/#{ids.map { |id| URI.encode_www_form_component(id) }.join(',')}/system_profile"
+          results = get(path, params: { per_page: PER_PAGE })['results']
+          return {} unless results.is_a?(Array)
+
+          results.filter_map { |host| valid_host_os(host, ids) }.to_h
+        end
+
+        def valid_host_os(host, ids)
+          return unless host.is_a?(Hash) && ids.include?(host['id'])
+          return unless host['system_profile'].is_a?(Hash)
+
+          os = host['system_profile']['operating_system']
+          [host['id'], os] if os.is_a?(Hash)
+        end
 
         # Yields each page of HBI results until a short (final) page is reached.
         # The short page is yielded before stopping, so every response is

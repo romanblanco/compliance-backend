@@ -4,16 +4,17 @@ require 'yaml'
 
 # rubocop:disable Metrics/BlockLength
 SupportedSsg = Struct.new(:id, :package, :version, :profiles,
-                          :os_major_version, :os_minor_version,
+                          :os_major_version, :os_minor_version, :os_name,
                           keyword_init: true) do
+  include SupportedSsgIdentity
+
   OS_NAME = 'RHEL'
   self::OS_NAME = OS_NAME
 
   CACHE_PREFIX = 'SupportedSsg/datastreams'
 
-  def ref_id
-    'xccdf_org.ssgproject' \
-    ".content_benchmark_#{OS_NAME}-#{os_major_version}"
+  def initialize(os_name: OS_NAME, **attributes)
+    super
   end
 
   def comparable_version
@@ -22,39 +23,43 @@ SupportedSsg = Struct.new(:id, :package, :version, :profiles,
 
   def version_with_revision
     Gem::Version.new(
-      package.sub(/^scap-security-guide-/, '').sub(/\.el.*$/, '')
+      package.sub(/^scap-security-guide-/, '').sub(/\.(?:el|fc).*$/, '')
     )
   end
 
   class << self
-    def supported?(ssg_version:, os_major_version:, os_minor_version:)
-      ssg_versions_for_os(os_major_version, os_minor_version)
+    def supported?(ssg_version:, os_major_version:, os_minor_version:, os_name: OS_NAME)
+      ssg_versions_for_os(os_major_version, os_minor_version, os_name: os_name)
         .include?(ssg_version)
     end
 
-    def for_os(os_major_version, os_minor_version)
-      for_major = by_os_major[os_major_version.to_s] || []
+    def for_os(os_major_version, os_minor_version, os_name: OS_NAME)
+      for_major = by_os_major(os_name: os_name)[os_major_version.to_s] || []
 
-      return for_major.select { |ssg| ssg.os_minor_version == '0' } if minor_agnostic?(os_major_version)
+      if minor_agnostic?(os_major_version, os_name: os_name)
+        return for_major.select { |ssg| ssg.os_minor_version == '0' }
+      end
 
       for_major.select { |ssg| ssg.os_minor_version == os_minor_version.to_s }
     end
 
-    def resolve_minor(os_major_version, os_minor_version)
-      return 0 if minor_agnostic?(os_major_version)
+    def resolve_minor(os_major_version, os_minor_version, os_name: OS_NAME)
+      return 0 if minor_agnostic?(os_major_version, os_name: os_name)
 
       os_minor_version.to_s.to_i
     end
 
     # A major is minor-agnostic when it ships only a minor-0 datastream (upstream/IoP), which then
     # acts as a wildcard covering every minor. Hosted majors ship a datastream per minor.
-    def minor_agnostic?(os_major_version)
-      minors = by_os_major[os_major_version.to_s]&.map(&:os_minor_version)&.uniq
+    def minor_agnostic?(os_major_version, os_name: OS_NAME)
+      return false unless os_name == OS_NAME
+
+      minors = by_os_major(os_name: os_name)[os_major_version.to_s]&.map(&:os_minor_version)&.uniq
       minors == ['0']
     end
 
-    def ssg_versions_for_os(os_major_version, os_minor_version)
-      for_os(os_major_version, os_minor_version).map(&:version).uniq
+    def ssg_versions_for_os(os_major_version, os_minor_version, os_name: OS_NAME)
+      for_os(os_major_version, os_minor_version, os_name: os_name).map(&:version).uniq
     end
 
     def versions
@@ -62,16 +67,8 @@ SupportedSsg = Struct.new(:id, :package, :version, :profiles,
     end
 
     def all(force = false)
-      raw_supported(force)['supported'].flat_map do |rhel, packages|
-        major, minor = os_version(rhel)
-
-        packages.map do |raw_attrs|
-          new(
-            os_major_version: major,
-            os_minor_version: minor,
-            **map_attributes(rhel, raw_attrs)
-          )
-        end
+      raw_supported(force)['supported'].flat_map do |platform, packages|
+        supported_for_platform(platform, packages)
       end
     end
 
@@ -86,8 +83,8 @@ SupportedSsg = Struct.new(:id, :package, :version, :profiles,
       cache_wrapper(:map) { build_latest_map }
     end
 
-    def by_os_major
-      all.group_by(&:os_major_version)
+    def by_os_major(os_name: OS_NAME)
+      all.select { |ssg| ssg.os_name == os_name }.group_by(&:os_major_version)
     end
 
     def by_ssg_version(force = false)
@@ -100,14 +97,33 @@ SupportedSsg = Struct.new(:id, :package, :version, :profiles,
 
     private
 
-    def map_attributes(rhel, raw_attrs)
-      attrs = raw_attrs.slice(*members.map(&:to_s))
-      attrs[:id] = "#{rhel}:#{raw_attrs['package']}"
+    def supported_for_platform(platform, packages)
+      major, minor = os_version(platform)
+      packages.map do |raw_attrs|
+        new(
+          os_major_version: major,
+          os_minor_version: minor,
+          os_name: platform_name(platform),
+          **map_attributes(platform, raw_attrs)
+        )
+      end
+    end
+
+    def map_attributes(platform, raw_attrs)
+      attrs = raw_attrs.slice('package', 'version', 'profiles')
+      attrs[:id] = "#{platform}:#{raw_attrs['package']}"
       attrs.symbolize_keys
     end
 
-    def os_version(rhel)
-      rhel.scan(/(\d+)\.(\d+)$/)[0]
+    def os_version(platform)
+      platform.scan(/(\d+)\.(\d+)$/)[0]
+    end
+
+    def platform_name(platform)
+      return OS_NAME if platform.start_with?('RHEL-')
+      return 'Fedora' if platform.start_with?('FEDORA-')
+
+      raise ArgumentError, "Unsupported SSG platform: #{platform}"
     end
 
     def raw_supported(force = false)
@@ -118,7 +134,7 @@ SupportedSsg = Struct.new(:id, :package, :version, :profiles,
     end
 
     def build_latest_map
-      all.group_by(&:os_major_version).transform_values do |major_ssgs|
+      all.select { |ssg| ssg.os_name == OS_NAME }.group_by(&:os_major_version).transform_values do |major_ssgs|
         major_ssgs
           .group_by(&:os_minor_version)
           .transform_values do |minor_ssgs|

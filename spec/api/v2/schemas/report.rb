@@ -45,6 +45,13 @@ module Api
               description: 'Major version of the Operating System that the Report covers',
               readOnly: true
             },
+            os_name: {
+              type: :string,
+              nullable: true,
+              examples: ['Fedora'],
+              description: 'Operating system identified by the Report benchmark',
+              readOnly: true
+            },
             ref_id: {
               type: :string,
               examples: ['xccdf_org.ssgproject.content_profile_pci-dss'],

@@ -38,13 +38,35 @@ class SecurityGuide < ApplicationRecord
     reselect(:os_major_version).distinct.reorder(:os_major_version).map(&:os_major_version)
   end
 
-  def self.from_parser(obj)
+  def self.os_name_for_ref_id(ref_id)
+    case ref_id
+    when /\Axccdf_org\.ssgproject\.content_benchmark_RHEL-\d+\z/ then 'RHEL'
+    when 'xccdf_org.ssgproject.content_benchmark_FEDORA' then 'Fedora'
+    end
+  end
+
+  def os_name
+    self.class.os_name_for_ref_id(ref_id)
+  end
+
+  def self.from_parser(obj, os_major_version: nil)
     record = find_or_initialize_by(ref_id: obj.id, version: obj.version)
     record.assign_attributes(
       title: obj.title,
       description: obj.description,
-      os_major_version: obj.id[/(?<=RHEL-)\d+/]
+      os_major_version: parser_os_major(obj, record, os_major_version)
     )
     record
   end
+
+  def self.parser_os_major(obj, record, os_major_version)
+    return obj.id[/(?<=RHEL-)\d+/] unless os_name_for_ref_id(obj.id) == 'Fedora'
+
+    if record.persisted? && os_major_version && record.os_major_version != os_major_version.to_i
+      raise ArgumentError, 'Fedora benchmark version is already associated with another OS release'
+    end
+
+    os_major_version || record.os_major_version
+  end
+  private_class_method :parser_os_major
 end

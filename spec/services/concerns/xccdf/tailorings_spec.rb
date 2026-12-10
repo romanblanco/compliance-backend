@@ -32,6 +32,16 @@ RSpec.describe Xccdf::Tailorings do
       expect(service.tailoring).to eq(expected)
     end
 
+    it 'resolves the minor using the policy distribution' do
+      allow(policy).to receive(:os_name).and_return('Fedora')
+      allow(SupportedSsg).to receive(:resolve_minor).and_return(os_minor_version)
+
+      service.tailoring
+
+      expect(SupportedSsg).to have_received(:resolve_minor)
+        .with(system.os_major_version, system.os_minor_version, os_name: 'Fedora')
+    end
+
     context 'when no tailoring exists and the OS minor version is unsupported' do
       let!(:system) { create(:system, account: user.account, os_minor_version: unsupported_os_minor_version) }
 
@@ -86,9 +96,11 @@ RSpec.describe Xccdf::Tailorings do
 
         allow(Rails.logger).to receive(:audit_success)
 
-        service.class.new(policy: policy, system: system, security_guide: security_guide).tailoring
+        expect do
+          service.class.new(policy: policy, system: system, security_guide: security_guide).tailoring
+        end.not_to change(Tailoring, :count)
 
-        expect(Rails.logger).not_to have_received(:audit_success)
+        expect(Rails.logger).not_to have_received(:audit_success).with(/Auto-created tailoring/)
       end
     end
 

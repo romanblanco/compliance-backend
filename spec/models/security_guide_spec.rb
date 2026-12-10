@@ -3,6 +3,46 @@
 require 'rails_helper'
 
 describe SecurityGuide do
+  describe '.os_name_for_ref_id' do
+    it 'identifies RHEL and Fedora benchmarks without guessing unknown distributions' do
+      expect(described_class.os_name_for_ref_id('xccdf_org.ssgproject.content_benchmark_RHEL-9')).to eq('RHEL')
+      expect(described_class.os_name_for_ref_id('xccdf_org.ssgproject.content_benchmark_FEDORA')).to eq('Fedora')
+      expect(described_class.os_name_for_ref_id(Faker::Lorem.word)).to be_nil
+    end
+  end
+
+  describe '#os_name' do
+    it 'derives the operating system from the benchmark' do
+      guide = FactoryBot.build(:security_guide, ref_id: 'xccdf_org.ssgproject.content_benchmark_FEDORA')
+      expect(guide.os_name).to eq('Fedora')
+    end
+  end
+
+  describe '.from_parser' do
+    let(:benchmark) do
+      double(
+        id: 'xccdf_org.ssgproject.content_benchmark_FEDORA', version: '0.1.82',
+        title: Faker::Lorem.sentence, description: Faker::Lorem.paragraph
+      )
+    end
+
+    it 'uses explicit supported-content metadata for a Fedora release' do
+      guide = described_class.from_parser(benchmark, os_major_version: '45')
+      expect(guide.os_name).to eq('Fedora')
+      expect(guide.os_major_version).to eq(45)
+    end
+
+    it 'keeps an existing Fedora release when parsing a report' do
+      FactoryBot.create(:security_guide, ref_id: benchmark.id, version: benchmark.version, os_major_version: 45)
+      expect(described_class.from_parser(benchmark).os_major_version).to eq(45)
+    end
+
+    it 'rejects a different release instead of overwriting an existing guide' do
+      FactoryBot.create(:security_guide, ref_id: benchmark.id, version: benchmark.version, os_major_version: 45)
+      expect { described_class.from_parser(benchmark, os_major_version: '42') }.to raise_error(ArgumentError)
+    end
+  end
+
   subject { FactoryBot.create(:security_guide, os_major_version: os_version) }
 
   describe '#os_major_version' do

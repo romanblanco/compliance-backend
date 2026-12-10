@@ -11,6 +11,15 @@ describe Tailoring do
 
       expect(tailoring.os_minor_version).to eq(0)
     end
+
+    it 'passes the policy distribution to minor-version resolution' do
+      allow(policy).to receive(:os_name).and_return('Fedora')
+      allow(policy.profile).to receive(:variant_for_minor).and_return(policy.profile)
+      expect(SupportedSsg).to receive(:resolve_minor)
+        .with(policy.os_major_version, 0, os_name: 'Fedora').and_return(0)
+
+      described_class.for_policy(policy, 0)
+    end
   end
 
   describe '#value_overrides_by_ref_id' do

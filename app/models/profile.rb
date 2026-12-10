@@ -19,7 +19,7 @@ class Profile < ApplicationRecord
 
   def variant_for_minor(version)
     os_major = security_guide.os_major_version
-    resolved = SupportedSsg.resolve_minor(os_major, version)
+    resolved = SupportedSsg.resolve_minor(os_major, version, os_name: security_guide.os_name)
     profile = find_variant_for_minor(resolved)
     return profile if profile
 
@@ -47,7 +47,7 @@ class Profile < ApplicationRecord
         .order(self.class.version_to_array(SecurityGuide.arel_table.alias('security_guide')[:version]).desc)
         .find_by(
           ref_id: ref_id,
-          security_guide: { os_major_version: security_guide.os_major_version },
+          security_guide: { os_major_version: security_guide.os_major_version, ref_id: security_guide.ref_id },
           os_minor_versions: { os_minor_version: resolved_minor }
         )
   end

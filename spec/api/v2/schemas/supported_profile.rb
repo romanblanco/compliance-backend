@@ -50,6 +50,12 @@ module Api
               readOnly: true,
               description: 'Version of the latest Security Guide supporting this Profile'
             },
+            security_guide_ref_id: {
+              type: :string,
+              examples: ['xccdf_org.ssgproject.content_benchmark_FEDORA'],
+              readOnly: true,
+              description: 'Benchmark identifier of the Security Guide supporting this Profile'
+            },
             os_major_version: {
               type: :number,
               examples: [7],

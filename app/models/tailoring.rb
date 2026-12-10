@@ -25,8 +25,10 @@ class Tailoring < ApplicationRecord
   indexable_by :os_minor_version, &lambda { |scope, value|
     next unless value.to_s.match?(/\A\d+\z/)
 
-    major = scope.first&.os_major_version
-    scope.find_by!(os_minor_version: SupportedSsg.resolve_minor(major, value))
+    tailoring = scope.first
+    major = tailoring&.os_major_version
+    os_name = tailoring ? tailoring.security_guide&.os_name : SupportedSsg::OS_NAME
+    scope.find_by!(os_minor_version: SupportedSsg.resolve_minor(major, value, os_name: os_name))
   }
 
   sortable_by :os_minor_version
@@ -59,7 +61,7 @@ class Tailoring < ApplicationRecord
   end
 
   def self.for_policy(policy, os_minor_version)
-    os_minor_version = SupportedSsg.resolve_minor(policy.os_major_version, os_minor_version)
+    os_minor_version = SupportedSsg.resolve_minor(policy.os_major_version, os_minor_version, os_name: policy.os_name)
     profile = policy.profile.variant_for_minor(os_minor_version)
     Tailoring.new(policy: policy, os_minor_version: os_minor_version,
                   profile: profile, value_overrides: profile.value_overrides)

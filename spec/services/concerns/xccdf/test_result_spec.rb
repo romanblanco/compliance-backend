@@ -183,7 +183,8 @@ RSpec.describe Xccdf::TestResult do
       expect(SupportedSsg).to have_received(:supported?).with(
         ssg_version: security_guide.version,
         os_major_version: system.os_major_version,
-        os_minor_version: system.os_minor_version
+        os_minor_version: system.os_minor_version,
+        os_name: security_guide.os_name
       )
     end
   end

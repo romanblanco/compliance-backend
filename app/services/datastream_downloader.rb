@@ -10,7 +10,7 @@ class DatastreamDownloader
     ::SupportedSsg.all(true)
                   .sort_by(&:version_with_revision)
                   .reverse
-                  .uniq { |ssg| [ssg.version, ssg.os_major_version] }
+                  .uniq { |ssg| [ssg.os_name, ssg.version, ssg.os_major_version] }
   end
 
   def download_datastreams
@@ -32,12 +32,13 @@ class DatastreamDownloader
   end
 
   def datastream_url(ssg)
+    product = ssg.product
     [
       Settings.private_endpoints.compliance_ssg.url,
       'datastreams',
-      "rhel#{ssg.os_major_version}",
+      product,
       ssg.package,
-      "ssg-rhel#{ssg.os_major_version}-ds.xml"
+      "ssg-#{product}-ds.xml"
     ].join('/')
   end
 

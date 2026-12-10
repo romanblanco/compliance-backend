@@ -341,6 +341,53 @@ describe SystemsController do
         end
       end
 
+      context 'when validating IoP operating-system identity' do
+        let!(:retained_system) do
+          FactoryBot.create(
+            :system, account: current_user.account, policy_id: parent.id,
+                     os_major_version: parent.os_major_version, os_minor_version: 0
+          )
+        end
+
+        before { allow(Settings).to receive(:iop_mode).and_return(true) }
+
+        it 'bulk assigns only hosts confirmed by Inventory' do
+          matching_id = items.first.id
+          allow(IopPlatformCompatibility).to receive(:matching_ids).and_return([matching_id])
+
+          post :create, params: { ids: ids, policy_id: parent.id, parents: [:policies] }
+
+          expect(response).to have_http_status :accepted
+          expect(parent.systems.pluck(:id)).to contain_exactly(matching_id)
+          expect(IopPlatformCompatibility).to have_received(:matching_ids)
+            .with(array_including(have_attributes(id: matching_id)),
+                  policy: have_attributes(id: parent.id),
+                  b64_identity: current_user.account.identity_header.raw)
+        end
+
+        it 'retains requested assignments when Inventory cannot confirm their OS' do
+          assignment_id = parent.policy_systems.find_by!(system_id: retained_system.id).id
+          allow(IopPlatformCompatibility).to receive(:matching_ids).and_return([])
+
+          post :create, params: { ids: [retained_system.id], policy_id: parent.id, parents: [:policies] }
+
+          expect(response).to have_http_status :accepted
+          expect(parent.systems.pluck(:id)).to contain_exactly(retained_system.id)
+          expect(parent.policy_systems.find_by!(system_id: retained_system.id).id).to eq(assignment_id)
+        end
+
+        it 'keeps existing assignments when Inventory confirms their OS' do
+          assignment_id = parent.policy_systems.find_by!(system_id: retained_system.id).id
+          allow(IopPlatformCompatibility).to receive(:matching_ids).and_return([retained_system.id])
+
+          post :create, params: { ids: [retained_system.id], policy_id: parent.id, parents: [:policies] }
+
+          expect(response).to have_http_status :accepted
+          expect(parent.systems.pluck(:id)).to contain_exactly(retained_system.id)
+          expect(parent.policy_systems.find_by!(system_id: retained_system.id).id).to eq(assignment_id)
+        end
+      end
+
       context 'empty list of system IDs' do
         let(:items) { [] }
 

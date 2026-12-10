@@ -87,6 +87,14 @@ class XccdfReportParser
     # rubocop:enable Style/GuardClause
   end
 
+  def check_policy_benchmark
+    return unless policy
+    return if policy.security_guide.ref_id == security_guide.ref_id
+
+    raise OSVersionMismatch, 'Report benchmark does not match the assigned policy. ' \
+                             "#{parse_failure_message}"
+  end
+
   def check_for_missing_security_guide
     # rubocop:disable Style/GuardClause
     unless security_guide.persisted?
@@ -131,6 +139,7 @@ class XccdfReportParser
   def validate!
     check_os_version
     check_for_external_reports
+    check_policy_benchmark
     check_for_missing_benchmark_info
   end
 
